@@ -18,6 +18,34 @@ pcall(function()
     game:GetService("RunService"):Set3dRenderingEnabled(true)
 end)
 
+-- Khoi phuc lai BasePart neu tung bi lam trong suot truoc do
+local function restoreGraphics()
+    pcall(function()
+        local lighting = game:GetService("Lighting")
+        lighting.GlobalShadows = true
+        lighting.FogEnd = 100000
+        lighting.Brightness = 2
+
+        for _, v in pairs(workspace:GetDescendants()) do
+            if v:IsA("BasePart")
+                and not v:IsDescendantOf(game:GetService("Players"))
+                and v.Name ~= "Coin_Server"
+                and v.Name ~= "GunDrop"
+                and v.Name ~= "Gun"
+                and v.Name ~= "Knife" then
+                if v.Transparency == 1 then
+                    v.Transparency = 0
+                end
+                if v.Material == Enum.Material.SmoothPlastic then
+                    v.Material = Enum.Material.Plastic
+                end
+            end
+        end
+    end)
+end
+
+restoreGraphics()
+
 task.spawn(function()
     local count = 0
 
