@@ -618,15 +618,10 @@ local function runFarmLoop()
                 if coin and coin.Parent then
                     local distance = (hrp.Position - coin.Position).Magnitude
                     if distance < 200 then
-                        local coinsBefore = getActualCoinAmount()
                         local moved = teleportToCoin(coin)
                         if moved then
-                            task.wait(0.05)
-                            local coinsAfter = getActualCoinAmount()
                             collectedCoins[coin] = true
-                            if coinsBefore ~= nil and coinsAfter ~= nil and coinsAfter ~= coinsBefore then
-                                task.wait(0.7)
-                            end
+                            task.wait(1)
                         end
                     else
                         task.wait(0.1)
@@ -725,4 +720,3 @@ task.spawn(function()
         end
     end
 end)
-
