@@ -77,7 +77,7 @@ local TweenService = game:GetService("TweenService")
 local LocalPlayer = Players.LocalPlayer
 local Camera = workspace.CurrentCamera
 
-local FARM_SPEED = 28
+local FARM_SPEED = 22
 getgenv().coinFarm = false
 getgenv().statusMsg = "Đang khởi động..."
 
