@@ -285,7 +285,7 @@ local function isInGameMap()
     return false
 end
 
-local function getSecondClosestCoin()
+local function getClosestCoin()
     local hrp = getHRP()
     if not hrp then return nil end
 
@@ -315,7 +315,7 @@ local function getSecondClosestCoin()
         return a.dist < b.dist
     end)
 
-    return (candidates[2] and candidates[2].coin) or candidates[1].coin
+    return candidates[1].coin
 end
 
 local function tweenTo(targetCoin)
@@ -588,7 +588,7 @@ local function runFarmLoop()
 
             local hrp = getHRP()
             if hrp and isInGameMap() then
-                local coin = getSecondClosestCoin()
+                local coin = getClosestCoin()
                 if isCoinStillValid(coin) then
                     local res = tweenTo(coin)
                     if res == "completed" or res == "cancelled" then
