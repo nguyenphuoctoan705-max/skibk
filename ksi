@@ -14,60 +14,9 @@ game:GetService("CoreGui").RobloxPromptGui.promptOverlay.ChildAdded:Connect(func
 end)
 
 pcall(function()
-    setfpscap(60)
     game:GetService("UserSettings"):GetService("GameSettings").MasterVolume = 0
     game:GetService("RunService"):Set3dRenderingEnabled(true)
 end)
-
-local function optimizeMapAndGraphics()
-    pcall(function()
-        local lighting = game:GetService("Lighting")
-        lighting.GlobalShadows = false
-        lighting.FogEnd = 9e9
-        lighting.Brightness = 1
-
-        for _, v in pairs(lighting:GetChildren()) do
-            if v:IsA("Sky")
-                or v:IsA("BlurEffect")
-                or v:IsA("SunRaysEffect")
-                or v:IsA("ColorCorrectionEffect")
-                or v:IsA("BloomEffect")
-                or v:IsA("DepthOfFieldEffect") then
-                v:Destroy()
-            end
-        end
-
-        local terrain = workspace:FindFirstChildOfClass("Terrain")
-        if terrain then
-            terrain.WaterWaveSize = 0
-            terrain.WaterWaveSpeed = 0
-            terrain.WaterReflectance = 0
-            terrain.WaterTransparency = 0
-            pcall(function()
-                terrain:Clear()
-            end)
-        end
-
-        for _, v in pairs(workspace:GetDescendants()) do
-            if v:IsA("Decal")
-                or v:IsA("Texture")
-                or v:IsA("ParticleEmitter")
-                or v:IsA("Trail") then
-                v:Destroy()
-            elseif v:IsA("BasePart")
-                and v.Name ~= "Coin_Server"
-                and not v:IsDescendantOf(game:GetService("Players"))
-                and v.Name ~= "GunDrop"
-                and v.Name ~= "Gun"
-                and v.Name ~= "Knife" then
-                v.Material = Enum.Material.SmoothPlastic
-                v.Transparency = 1
-            end
-        end
-    end)
-end
-
-optimizeMapAndGraphics()
 
 task.spawn(function()
     local count = 0
@@ -572,10 +521,6 @@ oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
 end)
 
 local function startHighSpeedCombat()
-    pcall(function()
-        setfpscap(80)
-    end)
-
     if combatConnection then
         combatConnection:Disconnect()
     end
@@ -608,10 +553,6 @@ local function startHighSpeedCombat()
             removeVirtualHitbox()
             lastTarget = nil
 
-            pcall(function()
-                setfpscap(10)
-            end)
-
             return
         end
 
@@ -629,7 +570,7 @@ local function startHighSpeedCombat()
             end
 
             local backPosition = targetHrp.Position
-                - (targetHrp.CFrame.LookVector * teleportDistance)
+- (targetHrp.CFrame.LookVector * teleportDistance)
 
             myHrp.CFrame = CFrame.lookAt(
                 Vector3.new(backPosition.X, targetHrp.Position.Y, backPosition.Z),
@@ -701,13 +642,7 @@ local function runFarmLoop()
 
         startCoinValue = getActualCoinAmount() or 0
 
-        optimizeMapAndGraphics()
-
         while getgenv().coinFarm do
-            pcall(function()
-                setfpscap(10)
-            end)
-
             if hasSheriffedInRound then
                 getgenv().statusMsg = "Đang chờ ván đấu mới kết thúc..."
                 task.wait(1)
@@ -771,10 +706,6 @@ local function runFarmLoop()
                 else
                     getgenv().statusMsg =
                         "Đã farm đủ coin, đang chờ nhặt súng..."
-
-                    pcall(function()
-                        setfpscap(10)
-                    end)
 
                     local gotGun = false
                     local searchGunStartTime = os.time()
@@ -911,10 +842,6 @@ local function startRoundChecker()
                 removeVirtualHitbox()
                 lastTarget = nil
                 hasSheriffedInRound = false
-
-                pcall(function()
-                    setfpscap(10)
-                end)
             end
 
             if hum and hum.Health > 0 and isInGameMap() then
