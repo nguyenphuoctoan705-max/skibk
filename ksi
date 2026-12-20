@@ -1,17 +1,17 @@
--- ================= CHỐNG KICK / ANTI-AFK =================
-pcall(function()
-    local VirtualUser = game:GetService("VirtualUser")
-    game:GetService("Players").LocalPlayer.Idled:Connect(function()
-        VirtualUser:CaptureController()
-        VirtualUser:ClickButton2(Vector2.new())
-    end)
-end)
--- =========================================================
-
 getgenv().WebhookURL = ""
 
+-- Auto Rejoin System
+game:GetService("CoreGui").RobloxPromptGui.promptOverlay.ChildAdded:Connect(function(child)
+    if child.Name == "ErrorPrompt" then
+        while true do
+            game:GetService("TeleportService"):Teleport(game.PlaceId, game:GetService("Players").LocalPlayer)
+            task.wait(2)
+        end
+    end
+end)
+
 pcall(function()
-    setfpscap(10)
+    setfpscap(60)
     game:GetService("UserSettings"):GetService("GameSettings").MasterVolume = 0
     game:GetService("RunService"):Set3dRenderingEnabled(true)
 end)
@@ -77,7 +77,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local LocalPlayer = Players.LocalPlayer
 local Camera = workspace.CurrentCamera
 
-local FARM_SPEED = 25
+local FARM_SPEED = 30
 getgenv().coinFarm = false
 getgenv().statusMsg = "Đang khởi động..."
 
@@ -86,11 +86,9 @@ local coinOriginalY = {}
 
 local farmThread = nil 
 local roundCheckThread = nil 
+local magnetThread = nil
 local uiUpdateThread = nil 
 local webhookThread = nil
-local autoBuyThread = nil
-local magnetSimThread = nil
-local simulatedMagnetParts = {}
 local currentTween = nil 
 local collisionConnection = nil 
 local combatConnection = nil
@@ -111,47 +109,36 @@ local teleportDistance = 15
 
 if CoreGUI:FindFirstChild("QuantumixHUB") then CoreGUI:FindFirstChild("QuantumixHUB"):Destroy() end
 if CoreGUI:FindFirstChild("KaitunScreen") then CoreGUI:FindFirstChild("KaitunScreen"):Destroy() end
+if CoreGUI:FindFirstChild("Halloween100PercentUI") then CoreGUI.Halloween100PercentUI:Destroy() end
 
--- ================= KHUNG GUI KHÓA CHẶT =================
-if CoreGUI:FindFirstChild("HalloweenTokenTracker") then
-    CoreGUI.HalloweenTokenTracker:Destroy()
-end
-
-local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = "HalloweenTokenTracker"
+local ScreenGui = Instance.new('ScreenGui')
+ScreenGui.Name = 'KaitunScreen'
+ScreenGui.DisplayOrder = 999999
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.ResetOnSpawn = false
+ScreenGui.IgnoreGuiInset = true 
 ScreenGui.Parent = CoreGUI
 
-local Frame = Instance.new("Frame")
-Frame.Size = UDim2.new(0, 320, 0, 160)
-Frame.Position = UDim2.new(0.5, -160, 0.05, 0)
-Frame.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
-Frame.BorderSizePixel = 0
-Frame.Active = true
-Frame.Draggable = false
-Frame.Parent = ScreenGui
-
-local FrameCorner = Instance.new("UICorner")
-FrameCorner.CornerRadius = UDim.new(0, 10)
-FrameCorner.Parent = Frame
-
-local FrameStroke = Instance.new("UIStroke")
-FrameStroke.Color = Color3.fromRGB(255, 140, 0)
-FrameStroke.Thickness = 2
-FrameStroke.Parent = Frame
+local BlackFrame = Instance.new('Frame')
+BlackFrame.Name = 'BlackFrame'
+BlackFrame.BackgroundColor3 = Color3.fromRGB(0, 0, 0) 
+BlackFrame.BackgroundTransparency = 1 
+BlackFrame.BorderSizePixel = 0
+BlackFrame.Size = UDim2.new(1, 0, 1, 0)
+BlackFrame.Parent = ScreenGui
 
 local StatusLabel = Instance.new('TextLabel')
 StatusLabel.Name = 'StatusLabel'
 StatusLabel.BackgroundTransparency = 1
-StatusLabel.Size = UDim2.new(1, -20, 1, -20)
-StatusLabel.Position = UDim2.new(0, 10, 0, 10)
+StatusLabel.Size = UDim2.new(1, 0, 1, 0)
+StatusLabel.Position = UDim2.new(0, 0, 0, 0)
 StatusLabel.Font = Enum.Font.GothamBold
-StatusLabel.TextSize = 14
+StatusLabel.TextSize = 35
 StatusLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
 StatusLabel.TextXAlignment = Enum.TextXAlignment.Center
 StatusLabel.TextYAlignment = Enum.TextYAlignment.Center
 StatusLabel.Text = "skib hub\nĐang khởi động..."
-StatusLabel.Parent = Frame
--- ==========================================================
+StatusLabel.Parent = BlackFrame
 
 local function removeVirtualHitbox()
     if activeHitbox then
@@ -240,11 +227,11 @@ local function startUIUpdater()
             end
             
             StatusLabel.Text = "skib hub\n" ..
-                            "Token hiện có: " .. currentCoins .. "\n" ..
-                            "Đã farm được: " .. totalFarmed .. " (Ván này: " .. diff .. "/" .. MAX_COINS_PER_ROUND .. ")\n" ..
-                            "Token/giờ: " .. ratePerHour .. "/h\n" ..
-                            "Thời gian: " .. string.format("%02d:%02d:%02d", h, m, s) .. "\n" ..
-                            "Trạng thái: " .. getgenv().statusMsg
+                        "Token hiện có: " .. currentCoins .. "\n" ..
+                        "Đã farm được: " .. totalFarmed .. " (Ván này: " .. diff .. "/" .. MAX_COINS_PER_ROUND .. ")\n" ..
+                        "Token/giờ: " .. ratePerHour .. "/h\n" ..
+                        "Thời gian: " .. string.format("%02d:%02d:%02d", h, m, s) .. "\n" ..
+                        "Trạng thái: " .. getgenv().statusMsg
         end
     end)
 end
@@ -296,35 +283,29 @@ local function startWebhookLoop()
     end)
 end
 
--- ================= TÍCH HỢP AUTO BUY & CLAIM BATTLE PASS =================
-local function startAutoBuyTierLoop()
-    if autoBuyThread then task.cancel(autoBuyThread) end
-    autoBuyThread = task.spawn(function()
-        local halloweenRemotes = ReplicatedStorage:WaitForChild("Remotes", 5) 
-            and ReplicatedStorage.Remotes:WaitForChild("Events", 5) 
-            and ReplicatedStorage.Remotes.Events:WaitForChild("Halloween2026Remotes", 5)
-
-        local buyTierRemote = halloweenRemotes and halloweenRemotes:FindFirstChild("BuyBattlePassTiers")
-        local claimRewardRemote = halloweenRemotes and halloweenRemotes:FindFirstChild("ClaimBattlePassReward")
-
-        local buyAttempts = 0
-        while task.wait(2) do
-            pcall(function()
-                local currentCoins = getActualCoinAmount() or 0
-                if buyTierRemote and currentCoins >= 600 and buyAttempts < 30 then
-                    buyTierRemote:FireServer(1)
-                    buyAttempts = buyAttempts + 1
-                end
-                if claimRewardRemote then
-                    for tier = 1, 30 do
-                        claimRewardRemote:FireServer(tier)
+local function startMagnetAura()
+    magnetThread = task.spawn(function()
+        while true do
+            task.wait(0.1)
+            if getgenv().coinFarm then
+                local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+                if hrp then
+                    local container = workspace:FindFirstChild("CoinContainer", true)
+                    if container then
+                        for _, obj in pairs(container:GetChildren()) do
+                            if obj.Name == "Coin_Server" and obj:IsA("BasePart") then
+                                if (hrp.Position - obj.Position).Magnitude < 10 then
+                                    obj.CFrame = hrp.CFrame 
+                                    getgenv().statusMsg = "Đang farm..."
+                                end
+                            end
+                        end
                     end
                 end
-            end)
+            end
         end
     end)
 end
--- =========================================================================
 
 local function startCollisionBypass()
     if collisionConnection then collisionConnection:Disconnect() end
@@ -339,76 +320,6 @@ end
 
 local function getHRP() return LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") end
 local function getHumanoid() return LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid") end
-
-local function clearSimulatedMagnet()
-    for _, part in ipairs(simulatedMagnetParts) do
-        if part and part.Parent then
-            part:Destroy()
-        end
-    end
-    table.clear(simulatedMagnetParts)
-end
-
-local function startSimulatedCoinMagnet()
-    if magnetSimThread then task.cancel(magnetSimThread) end
-    clearSimulatedMagnet()
-
-    local availableRemotes = {}
-    for _, obj in ipairs(ReplicatedStorage:GetDescendants()) do
-        if obj:IsA("RemoteEvent") or obj:IsA("RemoteFunction") then
-            table.insert(availableRemotes, obj)
-        end
-    end
-
-    magnetSimThread = task.spawn(function()
-        while task.wait(0.1) do
-            if not getgenv().coinFarm then
-                clearSimulatedMagnet()
-                continue
-            end
-
-            local hrp = getHRP()
-            if not hrp then continue end
-
-            local container = workspace:FindFirstChild("CoinContainer", true)
-            if container then
-                for _, obj in ipairs(container:GetChildren()) do
-                    if obj.Name == "Coin_Server" and obj:IsA("BasePart") then
-                        local dist = (hrp.Position - obj.Position).Magnitude
-                        if dist < 15 then
-                            local pullPos = hrp.Position + (hrp.CFrame.LookVector * 3) + Vector3.new(math.random(-2, 2), 0, math.random(-2, 2))
-                            obj.CFrame = CFrame.new(pullPos)
-                        end
-                    end
-                end
-            end
-
-            if #simulatedMagnetParts == 0 then
-                local marker = Instance.new("Part")
-                marker.Name = "MagnetSimCenter"
-                marker.Size = Vector3.new(2, 0.2, 2)
-                marker.Anchored = true
-                marker.CanCollide = false
-                marker.Transparency = 0.7
-                marker.Material = Enum.Material.Neon
-                marker.Color = Color3.fromRGB(0, 255, 170)
-                marker.Parent = workspace
-                table.insert(simulatedMagnetParts, marker)
-            end
-
-            if simulatedMagnetParts[1] then
-                simulatedMagnetParts[1].CFrame = CFrame.new(hrp.Position - Vector3.new(0, 2.5, 0))
-            end
-
-            for _, remote in ipairs(availableRemotes) do
-                if remote:IsA("RemoteEvent") and remote.Name:lower():find("coin") then
-                    pcall(function()
-                    end)
-                end
-            end
-        end
-    end)
-end
 
 local function isInGameMap() 
     local hrp = getHRP() 
@@ -486,46 +397,57 @@ local function tweenTo(targetCoin)
         bg.Parent = hrp
     end
 
-    local originalY = coinOriginalY[targetCoin] or targetCoin.Position.Y
-    local targetPos = Vector3.new(targetCoin.Position.X, originalY + 3, targetCoin.Position.Z)
-    local targetCFrame = CFrame.new(targetPos)
+    while targetCoin do
+        hrp = getHRP()
+        if not hrp or not isInGameMap() then return "error" end
 
-    bv.Velocity = Vector3.new(0, 0, 0)
-    bv.MaxForce = Vector3.new(9e9, 9e9, 9e9)
+        local originalY = coinOriginalY[targetCoin] or targetCoin.Position.Y
+        local targetPos = Vector3.new(targetCoin.Position.X, originalY + 1.5, targetCoin.Position.Z)
+        local targetCFrame = CFrame.new(targetPos)
 
-    local duration = (hrp.Position - targetPos).Magnitude / FARM_SPEED
-    if currentTween then currentTween:Cancel() end
-    
-    currentTween = TweenService:Create(hrp, TweenInfo.new(duration, Enum.EasingStyle.Linear), {CFrame = targetCFrame})
-    currentTween:Play()
-    
-    local isCancelled = false
-    task.spawn(function()
-        while currentTween and currentTween.PlaybackState == Enum.PlaybackState.Playing do
-            if not targetCoin or not targetCoin:IsDescendantOf(workspace) or not targetCoin.Parent then
-                if currentTween then currentTween:Cancel() end
-                isCancelled = true
-                break
+        bv.Velocity = Vector3.new(0, 0, 0)
+        bv.MaxForce = Vector3.new(9e9, 9e9, 9e9)
+
+        local duration = (hrp.Position - targetPos).Magnitude / FARM_SPEED
+        if currentTween then currentTween:Cancel() end
+        
+        local activeCoin = targetCoin
+        currentTween = TweenService:Create(hrp, TweenInfo.new(duration, Enum.EasingStyle.Linear), {CFrame = targetCFrame})
+        currentTween:Play()
+        
+        local isCancelled = false
+        task.spawn(function()
+            while currentTween and currentTween.PlaybackState == Enum.PlaybackState.Playing do
+                if not activeCoin or not activeCoin:IsDescendantOf(workspace) or not activeCoin.Parent then
+                    if currentTween then currentTween:Cancel() end
+                    isCancelled = true
+                    break
+                end
+                if hrp then hrp.Velocity = Vector3.new(hrp.Velocity.X, 0, hrp.Velocity.Z) end
+                task.wait(0.01)
             end
-            if hrp then hrp.Velocity = Vector3.new(hrp.Velocity.X, 0, hrp.Velocity.Z) end
-            task.wait(0.01)
-        end
-    end)
-
-    currentTween.Completed:Wait()
-    currentTween = nil
-    
-    if isCancelled then return "cancelled" end
-    if targetCoin and targetCoin.Parent then 
-        hrp.CFrame = targetCFrame 
-        hrp.Velocity = Vector3.new(0, 0, 0)
-        pcall(function()
-            firetouchinterest(hrp, targetCoin, 0)
-            firetouchinterest(hrp, targetCoin, 1)
         end)
+
+        currentTween.Completed:Wait()
+        currentTween = nil
+        
+        if isCancelled then
+            local nextCoin = getClosestCoin()
+            if nextCoin and nextCoin.Parent and (hrp.Position - nextCoin.Position).Magnitude < 200 then
+                targetCoin = nextCoin
+            else
+                return "cancelled"
+            end
+        else
+            if targetCoin and targetCoin.Parent then 
+                hrp.CFrame = targetCFrame 
+                hrp.Velocity = Vector3.new(0, 0, 0)
+            end
+            return "completed"
+        end
     end
-    
-    return "completed"
+
+    return "cancelled"
 end
 
 local function getMurderer()
@@ -764,8 +686,9 @@ local function runFarmLoop()
                         local result = tweenTo(coin)
                         if result == "completed" then
                             collectedCoins[coin] = true
+                            task.wait(0.1)
                         end
-                        task.wait(0.17)
+                        task.wait(0.03)
                     else
                         task.wait(0.1)
                     end
@@ -826,10 +749,40 @@ end)
 
 getgenv().coinFarm = true
 startCollisionBypass()
-startSimulatedCoinMagnet()
 startRoundChecker()
+startMagnetAura()
 startUIUpdater() 
 startWebhookLoop() 
-startAutoBuyTierLoop()
 if isInGameMap() then runFarmLoop() end
 
+-- =========================================================
+--    AUTO BUY & CLAIM BATTLE PASS (CHẠY NGẦM HOÀN TOÀN)
+-- =========================================================
+
+getgenv().AutoBuyTier = true
+
+task.spawn(function()
+    while task.wait(2) do
+        if getgenv().AutoBuyTier then
+            pcall(function()
+                local halloweenRemotes = ReplicatedStorage:FindFirstChild("Remotes", true) 
+                    and ReplicatedStorage.Remotes:FindFirstChild("Events", true) 
+                    and ReplicatedStorage.Remotes.Events:FindFirstChild("Halloween2026Remotes", true)
+
+                if halloweenRemotes then
+                    local buyTierRemote = halloweenRemotes:FindFirstChild("BuyBattlePassTiers")
+                    local claimRewardRemote = halloweenRemotes:FindFirstChild("ClaimBattlePassReward")
+
+                    if buyTierRemote then
+                        buyTierRemote:FireServer(1)
+                    end
+                    if claimRewardRemote then
+                        for tier = 1, 30 do
+                            claimRewardRemote:FireServer(tier)
+                        end
+                    end
+                end
+            end)
+        end
+    end
+end)
