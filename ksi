@@ -9,7 +9,7 @@ local TeleportService = game:GetService("TeleportService")
 local LocalPlayer = Players.LocalPlayer
 local Camera = workspace.CurrentCamera
 
-local FARM_SPEED = 30
+local FARM_SPEED = 31
 local MAX_COINS_PER_ROUND = 50
 local scriptStartTime = os.time()
 
@@ -247,15 +247,22 @@ local function startCollisionBypass()
     end)
 end
 
+local function getCoinPart(obj)
+    if not obj or typeof(obj) ~= "Instance" then return nil end
+    if obj:IsA("BasePart") then return obj end
+    return obj:FindFirstChildWhichIsA("BasePart", true)
+end
+
 local function isCoinStillValid(coin)
-    if not coin or typeof(coin) ~= "Instance" then
-        return false
-    end
-    if not coin.Parent or not coin:IsDescendantOf(workspace) then
+    local part = getCoinPart(coin)
+    if not part or not part.Parent or not part:IsDescendantOf(workspace) then
         return false
     end
     local container = workspace:FindFirstChild("CoinContainer", true)
-    if not container or not coin:IsDescendantOf(container) then
+    if not container or not part:IsDescendantOf(container) then
+        return false
+    end
+    if part.Transparency >= 0.95 then
         return false
     end
     return true
@@ -267,9 +274,10 @@ local function isInGameMap()
     local container = workspace:FindFirstChild("CoinContainer", true)
     if not container then return false end
 
-    for _, obj in ipairs(container:GetChildren()) do
-        if obj.Name == "Coin_Server" and obj:IsA("BasePart") then
-            if (hrp.Position - obj.Position).Magnitude < 200 then
+    for _, obj in ipairs(container:GetDescendants()) do
+        if obj.Name == "Coin_Server" or obj.Name:find("Coin") then
+            local part = getCoinPart(obj)
+            if part and (hrp.Position - part.Position).Magnitude < 350 then
                 return true
             end
         end
@@ -277,56 +285,46 @@ local function isInGameMap()
     return false
 end
 
-local function getClosestCoin()
+local function getSecondClosestCoin()
     local hrp = getHRP()
     if not hrp then return nil end
 
-    local closestCoin = nil
-    local shortestDistance = math.huge
+    local candidates = {}
     local container = workspace:FindFirstChild("CoinContainer", true)
 
     if container then
-        for _, obj in ipairs(container:GetChildren()) do
-            if obj.Name == "Coin_Server" and obj:IsA("BasePart") then
-                if not coinOriginalY[obj] then
-                    coinOriginalY[obj] = obj.Position.Y
-                end
-                if not collectedCoins[obj] then
-                    local dist = (hrp.Position - obj.Position).Magnitude
-                    if dist < shortestDistance then
-                        shortestDistance = dist
-                        closestCoin = obj
+        for _, obj in ipairs(container:GetDescendants()) do
+            if obj.Name == "Coin_Server" or obj.Name:find("Coin") then
+                local part = getCoinPart(obj)
+                if part and not collectedCoins[part] and isCoinStillValid(part) then
+                    if not coinOriginalY[part] then
+                        coinOriginalY[part] = part.Position.Y
                     end
+                    local dist = (hrp.Position - part.Position).Magnitude
+                    table.insert(candidates, { coin = part, dist = dist })
                 end
             end
         end
     end
-    return closestCoin
-end
 
-local function getRandomCoinWithinRadius(originPos, radius, excludeCoin)
-    local container = workspace:FindFirstChild("CoinContainer", true)
-    if not container then return nil end
-
-    local candidates = {}
-    for _, obj in ipairs(container:GetChildren()) do
-        if obj ~= excludeCoin and obj.Name == "Coin_Server" and obj:IsA("BasePart") then
-            if not collectedCoins[obj] and (obj.Position - originPos).Magnitude <= radius then
-                table.insert(candidates, obj)
-            end
-        end
+    if #candidates == 0 then
+        return nil
     end
 
-    if #candidates == 0 then return nil end
-    return candidates[math.random(1, #candidates)]
+    table.sort(candidates, function(a, b)
+        return a.dist < b.dist
+    end)
+
+    return (candidates[2] and candidates[2].coin) or candidates[1].coin
 end
 
 local function tweenTo(targetCoin)
+    local targetPart = getCoinPart(targetCoin)
     local hrp = getHRP()
-    if not hrp or not isCoinStillValid(targetCoin) or not isInGameMap() then
+    if not hrp or not targetPart or not isCoinStillValid(targetPart) or not isInGameMap() then
         return "error"
     end
-    if (hrp.Position - targetCoin.Position).Magnitude >= 200 then
+    if (hrp.Position - targetPart.Position).Magnitude >= 350 then
         return "cancelled"
     end
 
@@ -346,8 +344,8 @@ local function tweenTo(targetCoin)
     bg.P = 100000
     bg.Parent = hrp
 
-    local originalY = coinOriginalY[targetCoin] or targetCoin.Position.Y
-    local targetPos = Vector3.new(targetCoin.Position.X, originalY - 1, targetCoin.Position.Z)
+    local originalY = coinOriginalY[targetPart] or targetPart.Position.Y
+    local targetPos = Vector3.new(targetPart.Position.X, originalY - 1, targetPart.Position.Z)
     local targetCFrame = CFrame.new(targetPos)
     local duration = math.max(0.02, (hrp.Position - targetPos).Magnitude / FARM_SPEED)
 
@@ -360,7 +358,7 @@ local function tweenTo(targetCoin)
 
     local cancelled = false
     local ancestryConn
-    ancestryConn = targetCoin.AncestryChanged:Connect(function(_, parent)
+    ancestryConn = targetPart.AncestryChanged:Connect(function(_, parent)
         if not parent and tween.PlaybackState == Enum.PlaybackState.Playing then
             cancelled = true
             tween:Cancel()
@@ -370,7 +368,10 @@ local function tweenTo(targetCoin)
     tween:Play()
 
     while tween.PlaybackState == Enum.PlaybackState.Playing do
-        if not isCoinStillValid(targetCoin) or collectedCoins[targetCoin] or not isInGameMap() then
+        if not isCoinStillValid(targetPart)
+            or collectedCoins[targetPart]
+            or targetPart.Transparency >= 0.95
+            or not isInGameMap() then
             cancelled = true
             tween:Cancel()
             break
@@ -392,7 +393,7 @@ local function tweenTo(targetCoin)
         currentTween = nil
     end
 
-    if cancelled or not isCoinStillValid(targetCoin) then
+    if cancelled or not isCoinStillValid(targetPart) or targetPart.Transparency >= 0.95 then
         return "cancelled"
     end
 
@@ -529,10 +530,6 @@ local function runFarmLoop()
         startCollisionBypass()
         roundStartTime = os.time()
         startCoinValue = getActualCoinAmount() or 0
-        local noCoinChangeTweens = 0
-        local lastCheckedCoin = startCoinValue
-        local trackedCoinValue = getActualCoinAmount()
-        local unchangedCoinTweens = 0
 
         while getgenv().coinFarm do
             if hasSheriffedInRound then
@@ -591,72 +588,23 @@ local function runFarmLoop()
 
             local hrp = getHRP()
             if hrp and isInGameMap() then
-                local coin = getClosestCoin()
-                if isCoinStillValid(coin) and (hrp.Position - coin.Position).Magnitude < 200 then
-                    local beforeCoins = getActualCoinAmount()
-                    if beforeCoins ~= nil then
-                        trackedCoinValue = beforeCoins
-                    end
-
+                local coin = getSecondClosestCoin()
+                if isCoinStillValid(coin) then
                     local res = tweenTo(coin)
-                    local afterCoins = getActualCoinAmount()
-
-                    if afterCoins ~= nil and trackedCoinValue ~= nil then
-                        if afterCoins == trackedCoinValue then
-                            unchangedCoinTweens += 1
-                            if unchangedCoinTweens >= 5 then
-                                unchangedCoinTweens = 0
-                                hrp = getHRP()
-                                local randomCoin = hrp and getRandomCoinWithinRadius(hrp.Position, 70, coin)
-                                if hrp and randomCoin then
-                                    if currentTween then
-                                        currentTween:Cancel()
-                                        currentTween = nil
-                                    end
-                                    local origY = coinOriginalY[randomCoin] or randomCoin.Position.Y
-                                    hrp.CFrame = CFrame.new(randomCoin.Position.X, origY - 1, randomCoin.Position.Z)
-                                    hrp.AssemblyLinearVelocity = Vector3.zero
-                                end
-                                collectedCoins[coin] = true
-                            end
-                        else
-                            trackedCoinValue = afterCoins
-                            unchangedCoinTweens = 0
-                        end
-                    end
-
-                    if afterCoins ~= nil then
-                        if afterCoins ~= lastCheckedCoin then
-                            lastCheckedCoin = afterCoins
-                            noCoinChangeTweens = 0
-                        else
-                            noCoinChangeTweens += 1
-                            if noCoinChangeTweens >= 5 then
-                                noCoinChangeTweens = 0
-                                hrp = getHRP()
-                                if hrp then
-                                    local angle = math.random() * math.pi * 2
-                                    local dist = math.random() * 100
-                                    local offset = Vector3.new(math.cos(angle) * dist, 0, math.sin(angle) * dist)
-                                    hrp.CFrame = CFrame.new(hrp.Position + offset)
-                                end
-                            end
-                        end
-                    end
-                    if res == "completed" then
+                    if res == "completed" or res == "cancelled" then
                         collectedCoins[coin] = true
                         task.wait(0.05)
-                    elseif res == "cancelled" then
-                        collectedCoins[coin] = true
                     end
                     task.wait(0.02)
                 else
                     getgenv().statusMsg = "Đang chờ coin spawn..."
-                    if (os.time() - roundStartTime) > 25 then break end
-                    task.wait(0.1)
+                    if next(collectedCoins) ~= nil then
+                        table.clear(collectedCoins)
+                    end
+                    task.wait(0.3)
                 end
             else
-                break
+                task.wait(0.3)
             end
         end
     end)
