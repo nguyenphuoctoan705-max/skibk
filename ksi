@@ -1,17 +1,14 @@
-getgenv().WebhookURL = ""
-
 -- Auto Rejoin System
 game:GetService("CoreGui").RobloxPromptGui.promptOverlay.ChildAdded:Connect(function(child)
     if child.Name == "ErrorPrompt" then
         while true do
             game:GetService("TeleportService"):Teleport(game.PlaceId, game:GetService("Players").LocalPlayer)
-            task.wait(2)
+            task.wait(0.1)
         end
     end
 end)
 
 pcall(function()
-    setfpscap(60)
     game:GetService("UserSettings"):GetService("GameSettings").MasterVolume = 0
     game:GetService("RunService"):Set3dRenderingEnabled(true)
 end)
@@ -40,9 +37,6 @@ local function optimizeMapAndGraphics()
         for _, v in pairs(workspace:GetDescendants()) do
             if v:IsA("Decal") or v:IsA("Texture") or v:IsA("ParticleEmitter") or v:IsA("Trail") then
                 v:Destroy()
-            elseif v:IsA("BasePart") and v.Name ~= "Coin_Server" and not v:IsDescendantOf(game:GetService("Players")) and v.Name ~= "GunDrop" and v.Name ~= "Gun" and v.Name ~= "Knife" then
-                v.Material = Enum.Material.SmoothPlastic
-                v.Transparency = 1
             end
         end
     end)
@@ -59,11 +53,11 @@ task.spawn(function()
             local vp = workspace.CurrentCamera.ViewportSize
             local x, y = vp.X * 0.65, vp.Y * 0.65
             VIM:SendMouseButtonEvent(x, y, 0, true, game, 1)
-            task.wait(0.1)
+            task.wait(0.05)
             VIM:SendMouseButtonEvent(x, y, 0, false, game, 1)
         end)
         
-        if count < 5 then task.wait(10) else task.wait(300) end
+        if count < 5 then task.wait(5) else task.wait(120) end
     end
 end)
 
@@ -71,13 +65,12 @@ local Players = game:GetService('Players')
 local CoreGUI = game:GetService('CoreGui')
 local TweenService = game:GetService('TweenService')
 local RunService = game:GetService("RunService")
-local HttpService = game:GetService("HttpService")
 local VirtualInputManager = game:GetService("VirtualInputManager")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local LocalPlayer = Players.LocalPlayer
 local Camera = workspace.CurrentCamera
 
-local FARM_SPEED = 30
+local FARM_SPEED = 23.5
 getgenv().coinFarm = false
 getgenv().statusMsg = "Đang khởi động..."
 
@@ -88,7 +81,6 @@ local farmThread = nil
 local roundCheckThread = nil 
 local magnetThread = nil
 local uiUpdateThread = nil 
-local webhookThread = nil
 local currentTween = nil 
 local collisionConnection = nil 
 local combatConnection = nil
@@ -155,7 +147,6 @@ local function forceResetCharacter()
     if currentTween then currentTween:Cancel() currentTween = nil end
     if collisionConnection then collisionConnection:Disconnect() collisionConnection = nil end
     if combatConnection then combatConnection:Disconnect() combatConnection = nil end
-    task.wait(0.05) 
     pcall(function()
         local char = LocalPlayer.Character
         if char then
@@ -203,7 +194,7 @@ end
 local function startUIUpdater()
     if uiUpdateThread then task.cancel(uiUpdateThread) end
     uiUpdateThread = task.spawn(function()
-        while task.wait(0.5) do
+        while task.wait(0.25) do
             local actualCoins = getActualCoinAmount()
             
             if (os.time() - scriptStartTime) >= 15 then
@@ -236,57 +227,10 @@ local function startUIUpdater()
     end)
 end
 
-local function startWebhookLoop()
-    if webhookThread then task.cancel(webhookThread) end
-    webhookThread = task.spawn(function()
-        while task.wait(300) do
-            if not getgenv().WebhookURL or getgenv().WebhookURL == "" then continue end
-            
-            pcall(function()
-                local actualCoins = getActualCoinAmount() or 0
-                local totalFarmed = (initialTotalCoins ~= -1 and actualCoins >= initialTotalCoins) and (actualCoins - initialTotalCoins) or 0
-                local eTime = os.time() - scriptStartTime
-                local h = math.floor(eTime / 3600)
-                local m = math.floor((eTime % 3600) / 60)
-                local s = eTime % 60
-                local timeString = string.format("%02d:%02d:%02d", h, m, s)
-                
-                local ratePerHour = 0
-                if eTime > 0 then
-                    ratePerHour = math.floor((totalFarmed / eTime) * 3600)
-                end
-
-                local request = (syn and syn.request) or (http and http.request) or http_request or (Fluxus and Fluxus.request) or request
-                if request then
-                    request({
-                        Url = getgenv().WebhookURL,
-                        Method = "POST",
-                        Headers = {["Content-Type"] = "application/json"},
-                        Body = HttpService:JSONEncode({
-                            ["embeds"] = {{
-                                ["title"] = "🔪 Skib Hub MM2 | Cập Nhật Farm",
-                                ["color"] = 65280, 
-                                ["fields"] = {
-                                    {["name"] = "👤 Người chơi", ["value"] = "||" .. LocalPlayer.Name .. "||", ["inline"] = false},
-                                    {["name"] = "💰 Token Hiện Có", ["value"] = tostring(actualCoins), ["inline"] = false},
-                                    {["name"] = "📈 Đã Farm Được", ["value"] = tostring(totalFarmed), ["inline"] = false},
-                                    {["name"] = "⚡ Tốc Độ Farm", ["value"] = ratePerHour .. " / giờ", ["inline"] = false},
-                                    {["name"] = "⏱️ Thời Gian Chạy", ["value"] = timeString, ["inline"] = false}
-                                },
-                                ["footer"] = {["text"] = "Kaitun MM2 Webhook System"}
-                            }}
-                        })
-                    })
-                end
-            end)
-        end
-    end)
-end
-
 local function startMagnetAura()
     magnetThread = task.spawn(function()
         while true do
-            task.wait(0.1)
+            RunService.Heartbeat:Wait()
             if getgenv().coinFarm then
                 local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
                 if hrp then
@@ -294,7 +238,7 @@ local function startMagnetAura()
                     if container then
                         for _, obj in pairs(container:GetChildren()) do
                             if obj.Name == "Coin_Server" and obj:IsA("BasePart") then
-                                if (hrp.Position - obj.Position).Magnitude < 10 then
+                                if (hrp.Position - obj.Position).Magnitude < 12 then
                                     obj.CFrame = hrp.CFrame 
                                     getgenv().statusMsg = "Đang farm..."
                                 end
@@ -424,7 +368,7 @@ local function tweenTo(targetCoin)
                     break
                 end
                 if hrp then hrp.Velocity = Vector3.new(hrp.Velocity.X, 0, hrp.Velocity.Z) end
-                task.wait(0.01)
+                RunService.Heartbeat:Wait()
             end
         end)
 
@@ -488,8 +432,6 @@ oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
 end)
 
 local function startHighSpeedCombat()
-    pcall(function() setfpscap(80) end)
-    
     if combatConnection then combatConnection:Disconnect() end
     combatConnection = RunService.Heartbeat:Connect(function()
         if getgenv().coinFarm then return end 
@@ -506,7 +448,6 @@ local function startHighSpeedCombat()
         if not gun then 
             removeVirtualHitbox()
             lastTarget = nil
-            pcall(function() setfpscap(10) end)
             return 
         end
 
@@ -555,7 +496,7 @@ local function startHighSpeedCombat()
                     local screenX = Camera.ViewportSize.X * 0.65
                     local screenY = Camera.ViewportSize.Y * 0.65
                     VirtualInputManager:SendMouseButtonEvent(screenX, screenY, 0, true, game, 1)
-                    task.wait(0.01)
+                    RunService.Heartbeat:Wait()
                     VirtualInputManager:SendMouseButtonEvent(screenX, screenY, 0, false, game, 1)
                 end)
             end
@@ -577,11 +518,9 @@ local function runFarmLoop()
         optimizeMapAndGraphics()
         
         while getgenv().coinFarm do
-            pcall(function() setfpscap(10) end)
-            
             if hasSheriffedInRound then 
                 getgenv().statusMsg = "Đang chờ ván đấu mới kết thúc..."
-                task.wait(1)
+                RunService.Heartbeat:Wait()
                 continue 
             end
 
@@ -591,6 +530,7 @@ local function runFarmLoop()
             if diff >= MAX_COINS_PER_ROUND then
                 local myChar = LocalPlayer.Character
                 if not myChar then 
+                    RunService.Heartbeat:Wait()
                     continue 
                 end
 
@@ -616,7 +556,7 @@ local function runFarmLoop()
                         
                         local murderer = getMurderer()
                         if not murderer then break end 
-                        task.wait(0.1)
+                        RunService.Heartbeat:Wait()
                     end
                     
                     forceResetCharacter()
@@ -624,7 +564,6 @@ local function runFarmLoop()
                     
                 else
                     getgenv().statusMsg = "Đã farm đủ coin, đang chờ nhặt súng..."
-                    pcall(function() setfpscap(10) end)
                     local gotGun = false
                     local searchGunStartTime = os.time()
                     
@@ -645,11 +584,11 @@ local function runFarmLoop()
                                 hrp.CFrame = targetPart.CFrame * CFrame.new(0, 1, 0)
                             end
                         end
-                        task.wait(0.2)
                         if myChar:FindFirstChild("Gun") or LocalPlayer.Backpack:FindFirstChild("Gun") then
                             gotGun = true
                             break
                         end
+                        RunService.Heartbeat:Wait()
                     end
 
                     if gotGun then
@@ -666,7 +605,7 @@ local function runFarmLoop()
 
                             local murderer = getMurderer()
                             if not murderer then break end 
-                            task.wait(0.05)
+                            RunService.Heartbeat:Wait()
                         end
 
                         forceResetCharacter()
@@ -686,18 +625,16 @@ local function runFarmLoop()
                         local result = tweenTo(coin)
                         if result == "completed" then
                             collectedCoins[coin] = true
-                            task.wait(0.1)
                         end
-                        task.wait(0.03)
                     else
-                        task.wait(0.1)
+                        RunService.Heartbeat:Wait()
                     end
                 else
                     getgenv().statusMsg = "Đang chờ coin spawn..."
                     if (os.time() - roundStartTime) > 25 then 
                         break
                     else 
-                        task.wait(0.1) 
+                        RunService.Heartbeat:Wait()
                     end
                 end
             else
@@ -710,7 +647,7 @@ end
 local function startRoundChecker()
     if roundCheckThread then task.cancel(roundCheckThread) end
     roundCheckThread = task.spawn(function()
-        while task.wait(0.2) do
+        while RunService.Heartbeat:Wait() do
             local hum = getHumanoid()
             if hum and hum.Health > 0 and not isInGameMap() then 
                 if not getgenv().coinFarm then 
@@ -721,7 +658,6 @@ local function startRoundChecker()
                 removeVirtualHitbox() 
                 lastTarget = nil
                 hasSheriffedInRound = false 
-                pcall(function() setfpscap(10) end)
             end
             if hum and hum.Health > 0 and isInGameMap() then 
                 if getgenv().coinFarm and (not farmThread or coroutine.status(farmThread) == "dead") then 
@@ -733,7 +669,7 @@ local function startRoundChecker()
 end
 
 task.spawn(function()
-    task.wait(2)
+    task.wait(0.5)
     pcall(function()
         local phoneBtn = LocalPlayer:FindFirstChild("PlayerGui", true):FindFirstChild("Phone", true)
         if phoneBtn and phoneBtn:IsA("GuiButton") then
@@ -741,7 +677,7 @@ task.spawn(function()
             local pos = phoneBtn.AbsolutePosition
             local size = phoneBtn.AbsoluteSize
             vim:SendMouseButtonEvent(pos.X + (size.X/2), pos.Y + (size.Y/2), 0, true, game, 1)
-            task.wait(0.05)
+            RunService.Heartbeat:Wait()
             vim:SendMouseButtonEvent(pos.X + (size.X/2), pos.Y + (size.Y/2), 0, false, game, 1)
         end
     end)
@@ -752,37 +688,4 @@ startCollisionBypass()
 startRoundChecker()
 startMagnetAura()
 startUIUpdater() 
-startWebhookLoop() 
 if isInGameMap() then runFarmLoop() end
-
--- =========================================================
---    AUTO BUY & CLAIM BATTLE PASS (CHẠY NGẦM HOÀN TOÀN)
--- =========================================================
-
-getgenv().AutoBuyTier = true
-
-task.spawn(function()
-    while task.wait(2) do
-        if getgenv().AutoBuyTier then
-            pcall(function()
-                local halloweenRemotes = ReplicatedStorage:FindFirstChild("Remotes", true) 
-                    and ReplicatedStorage.Remotes:FindFirstChild("Events", true) 
-                    and ReplicatedStorage.Remotes.Events:FindFirstChild("Halloween2026Remotes", true)
-
-                if halloweenRemotes then
-                    local buyTierRemote = halloweenRemotes:FindFirstChild("BuyBattlePassTiers")
-                    local claimRewardRemote = halloweenRemotes:FindFirstChild("ClaimBattlePassReward")
-
-                    if buyTierRemote then
-                        buyTierRemote:FireServer(1)
-                    end
-                    if claimRewardRemote then
-                        for tier = 1, 30 do
-                            claimRewardRemote:FireServer(tier)
-                        end
-                    end
-                end
-            end)
-        end
-    end
-end)
