@@ -73,6 +73,7 @@ local RunService = game:GetService("RunService")
 local HttpService = game:GetService("HttpService")
 local VirtualInputManager = game:GetService("VirtualInputManager")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
 local LocalPlayer = Players.LocalPlayer
 local Camera = workspace.CurrentCamera
 
@@ -82,6 +83,7 @@ getgenv().statusMsg = "Đang khởi động..."
 
 local collectedCoins = {}
 local coinOriginalY = {} 
+local activeCoinTween = nil
 
 local farmThread = nil 
 local roundCheckThread = nil 
@@ -147,6 +149,10 @@ end
 
 local function forceResetCharacter()
     getgenv().statusMsg = "Đang thực hiện reset..."
+    if activeCoinTween then
+        activeCoinTween:Cancel()
+        activeCoinTween = nil
+    end
     removeVirtualHitbox()
     lastTarget = nil
     hasSheriffedInRound = false
@@ -380,14 +386,46 @@ local function teleportToCoin(targetCoin)
         return false
     end
 
+    if activeCoinTween then
+        activeCoinTween:Cancel()
+        activeCoinTween = nil
+    end
+
     getgenv().statusMsg = "Đang farm..."
     hrp.Anchored = false
+    hrp.AssemblyLinearVelocity = Vector3.zero
+    hrp.AssemblyAngularVelocity = Vector3.zero
 
     local originalY = coinOriginalY[targetCoin] or targetCoin.Position.Y
-    local finalPos = Vector3.new(targetCoin.Position.X, originalY + 1.5, targetCoin.Position.Z)
+    local targetPos = Vector3.new(targetCoin.Position.X, originalY + 1.5, targetCoin.Position.Z)
+    local dist = (hrp.Position - targetPos).Magnitude
+    local duration = math.clamp(dist / math.max(FARM_SPEED, 1), 0.05, 1.0)
 
-    hrp.CFrame = CFrame.new(finalPos)
-    hrp.Velocity = Vector3.new(0, 0, 0)
+    local tweenInfo = TweenInfo.new(duration, Enum.EasingStyle.Linear, Enum.EasingDirection.Out)
+    activeCoinTween = TweenService:Create(hrp, tweenInfo, { CFrame = CFrame.new(targetPos) })
+
+    local completed = false
+    local conn
+    conn = activeCoinTween.Completed:Connect(function()
+        completed = true
+        if conn then conn:Disconnect() end
+    end)
+
+    activeCoinTween:Play()
+
+    local startWait = os.clock()
+    while not completed and (os.clock() - startWait) < (duration + 0.25) do
+        if not getgenv().coinFarm or not isInGameMap() or not targetCoin.Parent then
+            activeCoinTween:Cancel()
+            if conn then conn:Disconnect() end
+            return false
+        end
+        task.wait(0.02)
+    end
+
+    if conn then conn:Disconnect() end
+    activeCoinTween = nil
+    hrp.AssemblyLinearVelocity = Vector3.zero
     return true
 end
 
