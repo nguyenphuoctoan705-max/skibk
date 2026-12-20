@@ -1,3 +1,4 @@
+Đã chuyển teleportToCoin thành tele thẳng tới finalPos (không chia bước/tween nữa) và chỉnh runFarmLoop để kiểm tra coin hiện tại sau khi tele: nếu coin tăng thì chờ 1 giây rồi mới tele tiếp, còn không tăng thì tele tiếp luôn.
 getgenv().WebhookURL = ""
 
 -- Auto Rejoin System
@@ -625,7 +626,7 @@ local function runFarmLoop()
                             local coinsAfter = getActualCoinAmount()
                             collectedCoins[coin] = true
                             if coinsBefore ~= nil and coinsAfter ~= nil and coinsAfter ~= coinsBefore then
-                                task.wait(0.7)
+                                task.wait(1)
                             end
                         end
                     else
@@ -725,3 +726,4 @@ task.spawn(function()
         end
     end
 end)
+
