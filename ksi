@@ -67,9 +67,6 @@ task.spawn(function()
     end
 end)
 
-local collectedCoins = {}
-local coinOriginalY = {}
-
 local farmThread = nil
 local roundCheckThread = nil
 local magnetThread = nil
@@ -275,66 +272,68 @@ local function startCollisionBypass()
     end)
 end
 
-local function isCoinStillValid(coin)
+local function getCoinContainer()
+    return workspace:FindFirstChild("CoinContainer", true)
+end
+
+local function isCoinStillValid(coin, container)
     if not coin or typeof(coin) ~= "Instance" then
         return false
     end
-    if not coin.Parent or not coin:IsDescendantOf(workspace) then
+    if not coin.Parent or not coin:IsA("BasePart") then
         return false
     end
-    local container = workspace:FindFirstChild("CoinContainer", true)
-    if not container or not coin:IsDescendantOf(container) then
+    local activeContainer = container or getCoinContainer()
+    if not activeContainer or not coin:IsDescendantOf(activeContainer) then
+        return false
+    end
+    -- Một số game ẩn coin đã nhặt bằng Transparency = 1 thay vì Destroy ngay
+    if coin.Transparency >= 0.99 then
         return false
     end
     return true
 end
 
+local function buildFreshCoinList(maxDist)
+    local hrp = getHRP()
+    local container = getCoinContainer()
+    local freshList = {}
+    if not hrp or not container then
+        return freshList
+    end
+
+    local limit = maxDist or 200
+    for _, obj in ipairs(container:GetChildren()) do
+        if obj.Name == "Coin_Server" and isCoinStillValid(obj, container) then
+            local dist = (hrp.Position - obj.Position).Magnitude
+            if dist < limit then
+                table.insert(freshList, { coin = obj, dist = dist })
+            end
+        end
+    end
+
+    table.sort(freshList, function(a, b)
+        return a.dist < b.dist
+    end)
+    return freshList
+end
+
 local function isInGameMap()
     local hrp = getHRP()
     if not hrp then return false end
-    local container = workspace:FindFirstChild("CoinContainer", true)
-    if not container then return false end
-
-    for _, obj in ipairs(container:GetChildren()) do
-        if obj.Name == "Coin_Server" and obj:IsA("BasePart") then
-            if (hrp.Position - obj.Position).Magnitude < 200 then
-                return true
-            end
-        end
-    end
-    return false
+    local coins = buildFreshCoinList(200)
+    return #coins > 0
 end
 
-local function getClosestCoin()
-    local hrp = getHRP()
-    if not hrp then return nil end
-
-    local closestCoin = nil
-    local shortestDistance = math.huge
-    local container = workspace:FindFirstChild("CoinContainer", true)
-
-    if container then
-        for _, obj in ipairs(container:GetChildren()) do
-            if obj.Name == "Coin_Server" and obj:IsA("BasePart") then
-                if not coinOriginalY[obj] then
-                    coinOriginalY[obj] = obj.Position.Y
-                end
-                if not collectedCoins[obj] then
-                    local dist = (hrp.Position - obj.Position).Magnitude
-                    if dist < shortestDistance then
-                        shortestDistance = dist
-                        closestCoin = obj
-                    end
-                end
-            end
-        end
-    end
-    return closestCoin
+local function getClosestCoinFromFreshList()
+    local coins = buildFreshCoinList(200)
+    return coins[1] and coins[1].coin or nil
 end
 
 local function tweenTo(targetCoin)
     local hrp = getHRP()
-    if not hrp or not isCoinStillValid(targetCoin) or not isInGameMap() then
+    local container = getCoinContainer()
+    if not hrp or not isCoinStillValid(targetCoin, container) then
         return "error"
     end
     if (hrp.Position - targetCoin.Position).Magnitude >= 200 then
@@ -357,8 +356,7 @@ local function tweenTo(targetCoin)
     bg.P = 100000
     bg.Parent = hrp
 
-    local originalY = coinOriginalY[targetCoin] or targetCoin.Position.Y
-    local targetPos = Vector3.new(targetCoin.Position.X, originalY + 1.5, targetCoin.Position.Z)
+    local targetPos = Vector3.new(targetCoin.Position.X, targetCoin.Position.Y + 1.5, targetCoin.Position.Z)
     local targetCFrame = CFrame.new(targetPos)
     local duration = math.max(0.02, (hrp.Position - targetPos).Magnitude / FARM_SPEED)
 
@@ -381,7 +379,7 @@ local function tweenTo(targetCoin)
     tween:Play()
 
     while tween.PlaybackState == Enum.PlaybackState.Playing do
-        if not isCoinStillValid(targetCoin) or collectedCoins[targetCoin] or not isInGameMap() then
+        if not isCoinStillValid(targetCoin, container) then
             cancelled = true
             tween:Cancel()
             break
@@ -403,7 +401,7 @@ local function tweenTo(targetCoin)
         currentTween = nil
     end
 
-    if cancelled or not isCoinStillValid(targetCoin) then
+    if cancelled or not isCoinStillValid(targetCoin, container) then
         return "cancelled"
     end
 
@@ -535,8 +533,6 @@ local function runFarmLoop()
 
     farmThread = task.spawn(function()
         hasSheriffedInRound = false
-        table.clear(collectedCoins)
-        table.clear(coinOriginalY)
         startCollisionBypass()
         roundStartTime = os.time()
         startCoinValue = getActualCoinAmount() or 0
@@ -598,15 +594,10 @@ local function runFarmLoop()
 
             local hrp = getHRP()
             if hrp and isInGameMap() then
-                local coin = getClosestCoin()
-                if isCoinStillValid(coin) and (hrp.Position - coin.Position).Magnitude < 200 then
-                    local res = tweenTo(coin)
-                    if res == "completed" then
-                        collectedCoins[coin] = true
-                        task.wait(0.05)
-                    elseif res == "cancelled" then
-                        collectedCoins[coin] = true
-                    end
+                -- Lập danh sách mới mỗi lượt và lấy coin gần nhất còn tồn tại
+                local coin = getClosestCoinFromFreshList()
+                if coin then
+                    tweenTo(coin)
                     task.wait(0.02)
                 else
                     getgenv().statusMsg = "Đang chờ coin spawn..."
