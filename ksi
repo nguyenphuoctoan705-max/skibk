@@ -9,7 +9,7 @@ local TeleportService = game:GetService("TeleportService")
 local LocalPlayer = Players.LocalPlayer
 local Camera = workspace.CurrentCamera
 
-local FARM_SPEED = 32
+local FARM_SPEED = 35
 local MAX_COINS_PER_ROUND = 50
 local scriptStartTime = os.time()
 
